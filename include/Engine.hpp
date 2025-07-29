@@ -8,11 +8,12 @@
 #include "vmath.hpp"
 
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#define g 90.81
+#define g 9.81
 
 struct CollisionInfo{
     bool collided = false;
@@ -32,7 +33,10 @@ struct CollisionInfo{
 
 class Engine{
 public:
-    void addRB(RigidBody& rb) {bodies.push_back(std::move(rb));}
+    RigidBody* addRB(std::unique_ptr<RigidBody> rb) {
+        bodies.push_back(std::move(rb));
+        return bodies.back().get();
+    }
 
     Engine(SDL_Renderer& r) : renderer(r) {}
 
@@ -46,16 +50,16 @@ public:
             if(leftMouseDown){
                 float2 mousePos = {static_cast<float>(mouseX), static_cast<float>(mouseY)};
 
-                float2 toMouse = mousePos - rb.position;
+                float2 toMouse = mousePos - rb->position;
                 float dist = mag(toMouse);
 
                 // Avoid division by zero or exploding values
                 if (dist < 1.0f) dist = 1.0f;
 
                 
-                float2 force = -500.0f * normalize(toMouse) / (dist );
+                float2 force = -500.0f * normalize(toMouse);
 
-                // rb.applyForce(force);
+                rb->applyForce(force);
 
             }
         }
@@ -64,12 +68,20 @@ public:
     }
 
     void applyGravity(){
-        for(auto& rb : bodies) rb.applyForce({0, g});
+        for(auto& rb : bodies) rb->applyForce({0, g});
     }
 
     void calculateAll(){
-        for(auto& rb : bodies){
-            if(rb.moveable) rb.calculate();
+        const int jointIterations = ITERS;
+        for (int i = 0; i < jointIterations; ++i) {
+            for (auto& rb : bodies) {
+                RigidBody* rb_ref = rb.get();
+                enforceJointConstraints(rb_ref, &renderer);
+            }
+        }
+
+        for (auto& rb : bodies) {
+            rb->calculate();
         }
     }
 
@@ -87,6 +99,7 @@ public:
                 RigidBody* self = std::get<0>(coll);
                 RigidBody* other = std::get<1>(coll);
                 const CollisionInfo& info = std::get<2>(coll);
+                
 
                 resolveCollision(self, other, info);
             }
@@ -97,7 +110,7 @@ public:
     void drawAll(){
         SDL_SetRenderDrawColor(&renderer, 255, 255, 255, 255);
         for(auto& rb : bodies){
-            rb.draw(renderer);
+            rb->draw(renderer);
         }
     }
 
@@ -113,12 +126,14 @@ public:
 
         for(int i=0;i<bodies.size();i++){
             for(int j=i+1;j<bodies.size();j++){
-                RigidBody& a = bodies[i];
-                RigidBody& b = bodies[j];
+                RigidBody* a = bodies[i].get();
+                RigidBody* b = bodies[j].get();
 
-                CollisionInfo info = checkCollision(&a,&b);
+                if(!a->can_collide || !b->can_collide) continue;
+
+                CollisionInfo info = checkCollision(a, b);
                 if(info.collided){
-                    colls.emplace_back(&a, &b, info);
+                    colls.emplace_back(a, b, info);
                 }
             }
         }
@@ -130,7 +145,9 @@ public:
 
 private:
     SDL_Renderer& renderer;
-    std::vector<RigidBody> bodies;
+    std::vector<std::unique_ptr<RigidBody>> bodies;
+
+    
 };
 
 #endif /*ENGINE_HPP*/

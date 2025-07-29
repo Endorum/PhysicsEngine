@@ -63,20 +63,49 @@ int main(){
 
     
     
-    for(int i=0;i<200;i++){
-        RigidBody Circ = makeCircle({randomFloatBetween(10, 790),randomFloatBetween(10,300)}, randomFloatBetween(0, 10), 5);
-        Circ.mass = randomFloatBetween(0.5, 4);
-        engine.addRB(Circ);
-    }
+    // for(int i=0;i<200;i++){
+    //     RigidBody Circ = makeCircle({randomFloatBetween(10, 790),randomFloatBetween(10,300)}, randomFloatBetween(0, 10), 5);
+    //     Circ.mass = randomFloatBetween(0.5, 4);
+    //     engine.addRB(Circ);
+    // }
     
 
-    RigidBody floor = makeRect({400, 550}, -PI/10, 1000, 20);
-    RigidBody floor2 = makeRect({400, 550}, PI/10, 1000, 20);
-    floor.freeze();
-    floor2.freeze();
-    engine.addRB(floor);
-    engine.addRB(floor2);
-    // engine.addRB(Circfloor);
+
+    
+    
+    auto floor = makeRect({200,300}, 0, 400, 40);
+    floor->freeze();
+    engine.addRB(std::move(floor));
+
+
+    auto slider = makeRect({250,260}, 0, 200, 40);
+    slider->angular_fix();
+    slider->fix_vertically();
+    slider->set_can_collide(false);
+    slider->mass = 10.0f;
+    auto slider_ref = engine.addRB(std::move(slider));
+
+    auto arm = makeRect({460, 260}, 00, 300, 20);
+    arm->set_can_collide(false);
+    arm->mass = 10.0f;
+    auto arm_ref = engine.addRB(std::move(arm));
+
+    auto wheel = makeCircle({620, 260}, 0, 40);
+    wheel->set_can_collide(false);
+    wheel->pin();
+    wheel->set_motor(2*PI);
+    wheel->mass = 10.0f;
+    auto wheel_ref = engine.addRB(std::move(wheel));
+
+    // slider -> arm
+    slider_ref->connect(arm_ref, {90,0}, {-140,0});
+
+    // arm -> wheel
+    arm_ref->connect(wheel_ref, {140, 0}, {-35, 0});
+
+    
+    
+
     
     // simulation loop
     bool running = true;
@@ -92,22 +121,16 @@ int main(){
 
         engine.mouseActivation();
 
-        
-
-
+    
         engine.applyGravity();
-
-
-        engine.calculateAll();
-        
-        engine.drawAll();
-        
         engine.find_and_resolveCollisions();
-        
+        engine.calculateAll();
+    
+        engine.drawAll();
 
         SDL_RenderPresent(renderer);
 
-        // SDL_Delay(16); // ~60 fps
+        SDL_Delay(1/DT); // ~60 fps
     }
 
     SDL_DestroyRenderer(renderer);

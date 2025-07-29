@@ -9,7 +9,7 @@
 
 void Engine::resolveCollision(RigidBody* self, RigidBody* other, const CollisionInfo& info) {
 
-    float2 ra = info.contactPoint - self->position;   // vector from center of mass to contact
+    float2 ra = info.contactPoint - self->position;
     float2 rb = info.contactPoint - other->position;
 
     float2 va = self->velocity + perp(ra) * self->angularVelocity;
@@ -18,49 +18,54 @@ void Engine::resolveCollision(RigidBody* self, RigidBody* other, const Collision
     float2 rv = vb - va;  // relative velocity
 
     float contactVel = dot(rv, info.normal);
-    if (contactVel > 0) return; // objects are separating
+    if (contactVel > 0) return; // separating
 
-    float e = 0.5f; // restitution (bounciness), e=0 no bounce, e=1 full bounce
+    float e = 0.5f;  // restitution
 
-    float raCrossN = cross(ra, info.normal); // scalar in 2D
+    float raCrossN = cross(ra, info.normal);
     float rbCrossN = cross(rb, info.normal);
 
-    float invMassSum = (self->moveable ? 1.0f / self->mass : 0.0f)
-                    + (other->moveable ? 1.0f / other->mass : 0.0f)
-                    + (self->moveable ? (raCrossN * raCrossN) / self->calculateMOI_center() : 0.0f)
-                    + (other->moveable ? (rbCrossN * rbCrossN) / other->calculateMOI_center() : 0.0f);
+    float invMassSum = 0.0f;
+
+    if (!self->linear_fixed)  invMassSum += 1.0f / self->mass;
+    if (!other->linear_fixed) invMassSum += 1.0f / other->mass;
+
+    if (!self->angular_fixed)
+        invMassSum += (raCrossN * raCrossN) / self->calculateMOI_center();
+
+    if (!other->angular_fixed)
+        invMassSum += (rbCrossN * rbCrossN) / other->calculateMOI_center();
 
     float j = -(1 + e) * contactVel / invMassSum;
-
     float2 impulse = j * info.normal;
 
-    if (self->moveable) {
+    // Apply impulse
+    if (!self->linear_fixed)
         self->velocity -= impulse / self->mass;
+    if (!self->angular_fixed)
         self->angularVelocity -= raCrossN * j / self->calculateMOI_center();
-    }
 
-    if (other->moveable) {
+    if (!other->linear_fixed)
         other->velocity += impulse / other->mass;
+    if (!other->angular_fixed)
         other->angularVelocity += rbCrossN * j / other->calculateMOI_center();
-    }
 
-    const float percent = 0.8f;  // 80% of penetration resolved immediately
-    const float slop = 0.001f;   // OK to leave tiny gaps
+    // Positional correction
+    const float percent = 0.8f;
+    const float slop = 0.001f;
 
+    float correctionMag = std::max(info.penetration - slop, 0.0f) /
+                          ((self->linear_fixed ? 0.0f : 1.0f / self->mass) +
+                           (other->linear_fixed ? 0.0f : 1.0f / other->mass)) * percent;
 
-    float correctionMag = std::max(info.penetration - slop, 0.0f) / (1/self->mass + 1/other->mass) * percent;
     float2 correction = correctionMag * info.normal;
 
-    if (self->moveable)
-        self->position -= correction * 1/self->mass;
-
-    if (other->moveable)
-        other->position += correction * 1/other->mass;
-
-    
-
-    // self->applyForce(info.penetration * info.normal * -100, info.contactPoint);
+    if (!self->linear_fixed)
+        self->position -= correction * (1.0f / self->mass);
+    if (!other->linear_fixed)
+        other->position += correction * (1.0f / other->mass);
 }
+
 
 CollisionInfo Engine::checkCircleCircle(RigidBody* a, RigidBody* b) {
     float xa = a->position.x();

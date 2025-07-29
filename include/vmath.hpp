@@ -189,6 +189,7 @@ public:
 
 
 
+
     floatNxM operator*(const float scalar) const {
         floatNxM res;
         for (std::size_t i = 0; i < N*M; ++i) {
